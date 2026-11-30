@@ -1,7 +1,7 @@
 ---
 title: "Group 32 – Part 1"
 author: "Group 32"
-date: "2026-11-23"
+date: "2026-11-29"
 output: pdf_document
 geometry: margin=0.5in
 urlcolor: blue
@@ -2481,6 +2481,80 @@ Table: Answer: male - female difference in 1/SBP by age (negative = men higher S
 |  60|             -0.000202| -0.000292| -0.000112|
 |  70|              0.000013| -0.000109|  0.000135|
 |  80|              0.000243|  0.000050|  0.000436|
+
+### 11.8 Model Validation
+
+
+``` r
+set.seed(302)
+train_idx    <- sample(seq_len(nrow(nhanes_t)), size = floor(0.8 * nrow(nhanes_t)))
+nhanes_train <- nhanes_t[train_idx, ]
+nhanes_test  <- nhanes_t[-train_idx, ]
+
+mod_train <- lm(formula(model_chosen), data = nhanes_train)
+mod_test  <- lm(formula(model_chosen), data = nhanes_test)
+
+pred_train <- predict(mod_train, newdata = nhanes_train)
+pred_test  <- predict(mod_train, newdata = nhanes_test)
+
+mse_train <- mean((nhanes_train$SBP_inv - pred_train)^2)
+mse_test  <- mean((nhanes_test$SBP_inv  - pred_test)^2)
+
+# LOOCV via hat-matrix shortcut: avoids fitting n models
+mse_loocv <- mean((residuals(model_chosen) / (1 - hatvalues(model_chosen)))^2)
+
+kable(tibble(
+  Method = c("Training MSE (80%)", "Test MSE (20%)", "LOOCV MSE (full data)"),
+  MSE    = c(mse_train, mse_test, mse_loocv)
+), digits = 10, caption = "Model validation: MSE on training/test sets and LOOCV (response scale: 1/SBP).")
+```
+
+
+
+Table: Model validation: MSE on training/test sets and LOOCV (response scale: 1/SBP).
+
+|Method                |       MSE|
+|:---------------------|---------:|
+|Training MSE (80%)    | 9.355e-07|
+|Test MSE (20%)        | 9.122e-07|
+|LOOCV MSE (full data) | 9.362e-07|
+
+``` r
+cat(sprintf("Test/Train MSE ratio: %.3f\n", mse_test / mse_train))
+```
+
+```
+## Test/Train MSE ratio: 0.975
+```
+
+
+``` r
+# Compare coefficient stability: training model vs full model
+coef_val <- full_join(
+  tidy(model_chosen) %>% transmute(term, Full_est = estimate, Full_SE = std.error),
+  tidy(mod_train)    %>% transmute(term, Train_est = estimate, Train_SE = std.error),
+  by = "term"
+) %>% mutate(Diff = Train_est - Full_est)
+kable(coef_val, digits = 6,
+      caption = "Coefficient stability: full model vs training-set model.")
+```
+
+
+
+Table: Coefficient stability: full model vs training-set model.
+
+|term                   |  Full_est|  Full_SE| Train_est| Train_SE|      Diff|
+|:----------------------|---------:|--------:|---------:|--------:|---------:|
+|(Intercept)            |  0.003261| 0.001553|  0.002328| 0.001723| -0.000933|
+|Age_bc                 |  0.005041| 0.000898|  0.005610| 0.000995|  0.000568|
+|I(Age_bc^2)            | -0.000887| 0.000126| -0.000971| 0.000140| -0.000084|
+|Gendermale             |  0.003102| 0.002137|  0.005033| 0.002386|  0.001931|
+|BMI                    | -0.000020| 0.000003| -0.000021| 0.000003| -0.000001|
+|TotChol_bc             | -0.000438| 0.000086| -0.000418| 0.000098|  0.000021|
+|Poverty                |  0.000051| 0.000011|  0.000060| 0.000012|  0.000009|
+|AlcoholYear            | -0.000001| 0.000000| -0.000001| 0.000000|  0.000000|
+|Age_bc:Gendermale      | -0.002638| 0.001223| -0.003785| 0.001367| -0.001147|
+|I(Age_bc^2):Gendermale |  0.000458| 0.000173|  0.000624| 0.000193|  0.000166|
 
 ### Appendix: Conditions 1 and 2 (chosen model)
 

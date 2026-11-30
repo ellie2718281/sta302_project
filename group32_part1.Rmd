@@ -1297,6 +1297,45 @@ gap_df %>% filter(Model == "Chosen model", Age %in% c(30, 40, 50, 60, 70, 80)) %
   kable(digits = 6, caption = "Answer: male - female difference in 1/SBP by age (negative = men higher SBP).")
 ```
 
+### 11.8 Model Validation
+
+```{r validation-split}
+set.seed(302)
+train_idx    <- sample(seq_len(nrow(nhanes_t)), size = floor(0.8 * nrow(nhanes_t)))
+nhanes_train <- nhanes_t[train_idx, ]
+nhanes_test  <- nhanes_t[-train_idx, ]
+
+mod_train <- lm(formula(model_chosen), data = nhanes_train)
+mod_test  <- lm(formula(model_chosen), data = nhanes_test)
+
+pred_train <- predict(mod_train, newdata = nhanes_train)
+pred_test  <- predict(mod_train, newdata = nhanes_test)
+
+mse_train <- mean((nhanes_train$SBP_inv - pred_train)^2)
+mse_test  <- mean((nhanes_test$SBP_inv  - pred_test)^2)
+
+# LOOCV via hat-matrix shortcut: avoids fitting n models
+mse_loocv <- mean((residuals(model_chosen) / (1 - hatvalues(model_chosen)))^2)
+
+kable(tibble(
+  Method = c("Training MSE (80%)", "Test MSE (20%)", "LOOCV MSE (full data)"),
+  MSE    = c(mse_train, mse_test, mse_loocv)
+), digits = 10, caption = "Model validation: MSE on training/test sets and LOOCV (response scale: 1/SBP).")
+
+cat(sprintf("Test/Train MSE ratio: %.3f\n", mse_test / mse_train))
+```
+
+```{r validation-compare}
+# Compare coefficient stability: training model vs full model
+coef_val <- full_join(
+  tidy(model_chosen) %>% transmute(term, Full_est = estimate, Full_SE = std.error),
+  tidy(mod_train)    %>% transmute(term, Train_est = estimate, Train_SE = std.error),
+  by = "term"
+) %>% mutate(Diff = Train_est - Full_est)
+kable(coef_val, digits = 6,
+      caption = "Coefficient stability: full model vs training-set model.")
+```
+
 ### Appendix: Conditions 1 and 2 (chosen model)
 
 ```{r appendix-conditions, fig.width = 6, fig.height = 5}
